@@ -21,6 +21,7 @@ use Throwable;
 use verbb\auth\helpers\Session;
 use verbb\auth\models\Token;
 use verbb\auth\models\UserProfile;
+use verbb\sociallogin\events\MatchUserEvent;
 
 class Users extends Component
 {
@@ -31,6 +32,7 @@ class Users extends Component
     public const EVENT_AFTER_LOGIN = 'afterLogin';
     public const EVENT_BEFORE_REGISTER = 'beforeRegister';
     public const EVENT_AFTER_REGISTER = 'afterRegister';
+    public const EVENT_MATCH_USER = 'matchUser';
 
 
     // Public Methods
@@ -154,7 +156,23 @@ class Users extends Component
 
         // Returning users are recognised by the provider account they signed in with before. Only a first sign-in
         // falls back to matching an existing Craft user by email or the provider's match settings.
-        $user = $this->_getConnectedUser($provider, $userProfile) ?? $this->_matchExistingUser($provider, $userProfile);
+        // Let a `matchUser` handler pick the user first (e.g. a multi-programme site where one person has a
+        // separate account per programme). If it marks the event handled, its answer is final, even when it
+        // found nobody, so a connection made on another programme can't sign the person in to that account.
+        $event = new MatchUserEvent([
+            'matchUserSource' => $provider->matchUserSource,
+            'matchUserDestination' => str_replace('field:', '', $provider->matchUserDestination),
+            'userProfile' => $userProfile,
+            'provider' => $provider,
+        ]);
+
+        $this->trigger(self::EVENT_MATCH_USER, $event);
+
+        if ($event->handled) {
+            $user = $event->user;
+        } else {
+            $user = $event->user ?? $this->_getConnectedUser($provider, $userProfile) ?? $this->_matchExistingUser($provider, $userProfile);
+        }
 
         if ($user) {
             // Check if the User profile should be remapped
