@@ -21,4 +21,7 @@ class MatchUserEvent extends CancelableEvent
     public ?Provider $provider = null;
 
     public ?User $user = null;
+
+    // Set to true to make `user` the final answer (even when null), skipping the plugin's own matching.
+    public bool $handled = false;
 }
