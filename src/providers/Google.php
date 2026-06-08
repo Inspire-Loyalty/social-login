@@ -37,12 +37,18 @@ class Google extends OAuthProvider
     {
         $uri = parent::getRedirectUri();
 
-        // Self-hosted redirect relay on a domain we control. Google then only ever sees ONE
-        // redirect domain across the whole multisite, sidestepping Google's 10-domain cap
-        // (https://support.google.com/cloud/answer/7650096) with no dependency on Verbb's
-        // dev-only formie.verbb.io proxy. Our relay forwards `code`/`state` to `return`.
+        // Self-hosted PATH-based redirect relay on a domain we control. Google then only ever
+        // sees ONE redirect *domain* across the whole multisite, sidestepping Google's 10-domain
+        // cap (https://support.google.com/cloud/answer/7650096). The originating site's callback
+        // host is carried in the URL PATH, NOT a query string — Google forbids query strings in
+        // redirect_uris and exact-matches everything else, so `?return=` never matches. One
+        // registered redirect URI per site, all on the relay domain: 1 of Google's 10 redirect
+        // domains, up to its 100-URI cap. The relay rebuilds https://<host>/social-login/auth/callback
+        // and forwards Google's code/state.
         if ($proxyHost = App::parseEnv('$SSO_PROXY_HOST')) {
-            return rtrim($proxyHost, '/') . '?return=' . rawurlencode($uri);
+            if ($host = parse_url((string)$uri, PHP_URL_HOST)) {
+                return rtrim($proxyHost, '/') . '/' . $host;
+            }
         }
 
         // Allow a proxy to our server to forward on the request - just for local dev ease
