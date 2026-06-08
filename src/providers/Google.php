@@ -37,6 +37,14 @@ class Google extends OAuthProvider
     {
         $uri = parent::getRedirectUri();
 
+        // Self-hosted redirect relay on a domain we control. Google then only ever sees ONE
+        // redirect domain across the whole multisite, sidestepping Google's 10-domain cap
+        // (https://support.google.com/cloud/answer/7650096) with no dependency on Verbb's
+        // dev-only formie.verbb.io proxy. Our relay forwards `code`/`state` to `return`.
+        if ($proxyHost = App::parseEnv('$SSO_PROXY_HOST')) {
+            return rtrim($proxyHost, '/') . '?return=' . rawurlencode($uri);
+        }
+
         // Allow a proxy to our server to forward on the request - just for local dev ease
         if ($this->getProxyRedirect()) {
             return "https://formie.verbb.io?return=$uri";
